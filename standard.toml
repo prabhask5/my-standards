@@ -1,6 +1,7 @@
 # What is prabhask5's own, over what the framework says (defaults.toml). `standards settings` changes it with questions,
 # the dashboard with switches; both write it here.
 owner = "prabhask5"
+repositories = "all"
 
 [audit]
 license_holder = "Claude Code"
@@ -33,3 +34,6 @@ audit_exempt = ["Dockerfile | install.sh | deploy | */Dockerfile | wrangler.json
 [repos.compiler-ui]
 # One static page that asks no server and no outside service for anything.
 audit_exempt = ["An API for everything its screens do, described (OpenAPI)", "Stand-ins for outside services, which can fail on request"]
+
+[move]
+first = "static"
