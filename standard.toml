@@ -1,7 +1,7 @@
 # What is prabhask5's own, over what the framework says (defaults.toml). `standards settings` changes it with questions,
 # the dashboard with switches; both write it here.
 owner = "prabhask5"
-repositories = "all"
+repositories = ["cascade", "compiler-ui", "devbox", "distributed-stock-exchange", "dokploy-bridge", "feed", "get", "moi", "shortless-yt", "standards", "static", "stellar"]
 
 [audit]
 license_holder = "Claude Code"
@@ -16,24 +16,12 @@ address = "https://ci.prabhas.io"
 prefix = "io.prabhas"
 domain = "prabhas.io"
 
-[repos.dotfiles]
-# Private on the free plan: GitHub allows no rulesets, protection or auto-merge there.
-# It holds only the owner's own files and no code: no pipeline, no stub files, no audit and no
-# notification secrets. devbox checks it instead (`devbox dotfiles check`).
-skip = ["ruleset", "secret_scanning", "files", "audit", "secrets"]
-leave = ["allow_auto_merge"]
-[repos.devbox]
-# A host updates itself only to a release that prabhask5/standards signed, until the version it has knows another
-# signer. Its ci.yml therefore stays as it is, and calls the framework, until a release with both is on the host.
-skip = ["files"]
 [repos.standards]
 # This repository runs the pipeline from its own working tree, so its ci.yml is its own;
 # repositories use it through GitHub.
 skip = ["files"]
 audit_exempt = ["Dockerfile | install.sh | deploy | */Dockerfile | wrangler.jsonc | wrangler.toml"]
+
 [repos.compiler-ui]
 # One static page that asks no server and no outside service for anything.
 audit_exempt = ["An API for everything its screens do, described (OpenAPI)", "Stand-ins for outside services, which can fail on request"]
-
-[move]
-first = "static"
