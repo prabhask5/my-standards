@@ -1,6 +1,6 @@
 {
  "from": "prabhask5/standards",
- "commit": "e4ba67a0080f800fab5a21a421c8eed5c0ef07a6",
+ "commit": "eebc1840e51eaf6cd27c1f9dfd957d4f1ade89ef",
  "version": "2026.12.30",
  "files": [
   ".github/workflows/canary.yml",
