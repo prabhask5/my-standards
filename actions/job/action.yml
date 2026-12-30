@@ -1,0 +1,155 @@
+name: Run one job of a plan
+description: >-
+  Toolchains and caches for one job, then `standards job`, then its record as an artifact. Used by
+  .github/workflows/standards.yml from the standards checkout itself, so it is always the version the
+  workflow runs. Not meant to be used directly.
+inputs:
+  job:
+    description: The job's entry of the matrix (JSON)
+    required: true
+  patience:
+    description: How often a job that fails for standards' own reason is tried again on this runner
+    default: "0"
+outputs:
+  again:
+    description: "true when a suite could not finish for standards' own reason, or its failure may be the machine's"
+    value: ${{ steps.run.outputs.again }}
+runs:
+  using: composite
+  steps:
+    # What a runner brings that has failed jobs before: apt's Microsoft sources (403s), and a mirror
+    # that stalls. A Docker daemon that does not come back with our mirror is put back as it was.
+    - if: runner.os == 'Linux'
+      shell: bash
+      env:
+        JOB: ${{ inputs.job }}
+      run: |
+        # (the framework's own store, also for a copy of it: what it holds is the same for everybody)
+        export STANDARDS_GATEWAY="$RUNNER_TEMP/gateway" STANDARDS_STORE="ghcr.io/prabhask5/standards-supply"
+        printf '%s\n' "STANDARDS_GATEWAY=$STANDARDS_GATEWAY" "STANDARDS_STORE=$STANDARDS_STORE" >> "$GITHUB_ENV"
+        printf '%s\n' 'Acquire::Retries "5";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' 'DPkg::Lock::Timeout "300";' | sudo tee /etc/apt/apt.conf.d/99-standards >/dev/null
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* /etc/apt/sources.list.d/azure-cli.*
+        # A machine's or a container's download is not reset when a packet comes late (nf_conntrack).
+        sudo modprobe nf_conntrack 2>/dev/null; sudo sysctl -qw net.netfilter.nf_conntrack_tcp_be_liberal=1 2>/dev/null || true
+        if jq -e '.docker' <<<"$JOB" >/dev/null; then
+          # Docker Hub's images come through the gateway: Google's copy, Docker Hub, then standards' own store.
+          mkdir -p "$STANDARDS_GATEWAY"
+          setsid nohup python3 "$RUNNER_TEMP/standards/ci/gateway.py" --at 127.0.0.1:8098 --cache "$STANDARDS_GATEWAY" --store "$STANDARDS_STORE" --stats "$STANDARDS_GATEWAY/docker.json" >"$RUNNER_TEMP/gateway.log" 2>&1 </dev/null &
+          f=/etc/docker/daemon.json old=$(sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}')
+          jq '.["registry-mirrors"] = ["http://127.0.0.1:8098", "https://mirror.gcr.io"]' <<<"$old" | sudo tee $f >/dev/null
+          sudo systemctl restart docker && timeout 60 bash -c 'until docker info >/dev/null 2>&1; do sleep 1; done' \
+            || { echo "$old" | sudo tee $f >/dev/null; sudo systemctl restart docker; sleep 5; }
+        fi
+    - id: node
+      if: fromJSON(inputs.job).node != ''
+      continue-on-error: true
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: ${{ fromJSON(inputs.job).node }}
+    - if: steps.node.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: ${{ fromJSON(inputs.job).node }}
+    - id: go
+      if: fromJSON(inputs.job).go != ''
+      continue-on-error: true
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ fromJSON(inputs.job).go }}
+        cache: false
+    # Packages and build output, by lockfile. Read everywhere, written from the default branch only: a
+    # pull request starts from main's and leaves nothing behind. A cache never fails a job.
+    - id: cache
+      if: fromJSON(inputs.job).cache != ''
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ fromJSON(inputs.job).cache_paths }}
+        key: standards-${{ runner.os }}-${{ runner.arch }}-${{ fromJSON(inputs.job).cache_of || fromJSON(inputs.job).id }}-${{ fromJSON(inputs.job).cache }}
+        restore-keys: standards-${{ runner.os }}-${{ runner.arch }}-${{ fromJSON(inputs.job).cache_of || fromJSON(inputs.job).id }}-
+    # What the package managers of a job's virtual machines downloaded last time: served again when their
+    # mirrors cannot (ci/gateway.py).
+    - id: packages
+      if: fromJSON(inputs.job).machines
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/gateway/packages
+        key: standards-packages-${{ fromJSON(inputs.job).id }}-${{ github.run_id }}
+        restore-keys: standards-packages-${{ fromJSON(inputs.job).id }}-
+    - id: tools
+      if: fromJSON(inputs.job).tools != ''
+      continue-on-error: true
+      uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      with:
+        tool: ${{ fromJSON(inputs.job).tools }}
+    - if: steps.tools.outcome == 'failure'
+      continue-on-error: true
+      uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      with:
+        tool: ${{ fromJSON(inputs.job).tools }}
+    # Main's pictures of an iPhone app, fetched before the app runs: what runs it has no token.
+    - if: contains(fromJSON(inputs.job).jobs, 'iphone-look')
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 "$RUNNER_TEMP/standards/ci/standards.py" iphone before --to "$RUNNER_TEMP/before"
+    # A machine has everything from here on to itself, and leaves nothing: no record, no cache.
+    # (`exec env -u`: what vouches for the run at GitHub is not in the environment of anything it starts.)
+    - if: fromJSON(inputs.job).machine
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: exec env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL python3 "$RUNNER_TEMP/standards/ci/standards.py" on-machine run
+    - id: run
+      if: ${{ !fromJSON(inputs.job).machine }}
+      shell: bash
+      env:
+        IDS: ${{ fromJSON(inputs.job).jobs }}
+        PATIENCE: ${{ inputs.patience }}
+        AGAIN: ${{ fromJSON(inputs.job).again || '' }} # on a second machine: the tests to run of each job
+        STANDARDS_RUNNER: ${{ fromJSON(inputs.job).id }}
+        STANDARDS_CACHE: ${{ fromJSON(inputs.job).cache != '' && (steps.cache.outputs.cache-matched-key != '' && 'hit' || 'miss') || '' }}
+        STANDARDS_FORBID: ${{ env.STANDARDS_FORBID }}
+      run: |
+        [[ " $IDS " = *" hygiene "* ]] && { python3 -m pip install --quiet --user --break-system-packages actionlint-py==1.7.12.24 || true; echo "$HOME/.local/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.local/bin:$PATH"; }
+        set +e
+        for wait in 0 $(seq -s ' ' 1 "$PATIENCE"); do
+          [ "$wait" = 0 ] || { echo "standards: trying again in $((wait * 5)) minutes"; sleep $((wait * 300)); }
+          python3 "$RUNNER_TEMP/standards/ci/standards.py" job $IDS --plan "$RUNNER_TEMP/plan/plan.json" --history "$RUNNER_TEMP/plan/history.json" --out "$RUNNER_TEMP/results" ${AGAIN:+--again "$AGAIN"}
+          code=$?
+          [ "$code" = 3 ] || break
+        done
+        # Standards' own failure is not a red job: the job is tried again on a new runner.
+        [ "$code" = 3 ] && { echo "::warning::This job could not finish for standards' own reason; it is tried again."; exit 0; }
+        exit "$code"
+    - if: always() && !fromJSON(inputs.job).machine
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: standards-job-${{ fromJSON(inputs.job).id }}
+        path: |
+          ${{ runner.temp }}/results/*.json
+          ${{ runner.temp }}/results/*/services.log
+          ${{ runner.temp }}/results/*/traces/**
+          ${{ runner.temp }}/results/*/app/**
+        overwrite: true
+        retention-days: 30
+        if-no-files-found: ignore
+    - if: always() && steps.run.outcome == 'success' && steps.cache.outputs.cache-hit != 'true' && fromJSON(inputs.job).cache != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ fromJSON(inputs.job).cache_paths }}
+        key: standards-${{ runner.os }}-${{ runner.arch }}-${{ fromJSON(inputs.job).cache_of || fromJSON(inputs.job).id }}-${{ fromJSON(inputs.job).cache }}
+    - if: always() && fromJSON(inputs.job).machines && steps.run.outcome == 'success' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      shell: bash
+      run: python3 "$RUNNER_TEMP/standards/ci/gateway.py" --prune --cache "$STANDARDS_GATEWAY"
+    - if: always() && fromJSON(inputs.job).machines && steps.run.outcome == 'success' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/gateway/packages
+        key: standards-packages-${{ fromJSON(inputs.job).id }}-${{ github.run_id }}
