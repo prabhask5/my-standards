@@ -1,7 +1,7 @@
 {
  "from": "prabhask5/standards",
- "commit": "58e785308b6feada3481c401ccafb3c7b17cd543",
- "version": "2026.12.29",
+ "commit": "8ced2be286b05bbfd4ea77b43a02a1ff8f724cb9",
+ "version": "2026.12.30",
  "files": [
   ".github/workflows/canary.yml",
   ".github/workflows/iphone.yml",
