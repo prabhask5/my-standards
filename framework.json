@@ -1,6 +1,6 @@
 {
  "from": "prabhask5/standards",
- "commit": "b6be3eb5cd08b1775054000fd79ae64a6728e92b",
+ "commit": "62a47337eacbef630c54a4045853ca3cfddeadd4",
  "version": "2026.12.31",
  "files": [
   ".github/workflows/canary.yml",
@@ -23,6 +23,7 @@
   "agents/skills/repo-standards/templates/architecture.md",
   "agents/skills/repo-standards/templates/development.md",
   "agents/skills/repo-standards/templates/install.sh",
+  "agents/skills/standards-repository/SKILL.md",
   "agents/skills/try-on-iphone/SKILL.md",
   "agents/skills/write-tests/SKILL.md",
   "ci/affects.py",
@@ -56,6 +57,7 @@
   "ci/standards_ci/changes.py",
   "ci/standards_ci/config.py",
   "ci/standards_ci/coverage.py",
+  "ci/standards_ci/desk.py",
   "ci/standards_ci/discover.py",
   "ci/standards_ci/door.py",
   "ci/standards_ci/github.py",
@@ -102,6 +104,7 @@
   "defaults.toml",
   "docs/agent-kit.md",
   "docs/ci-toml.md",
+  "docs/connector.md",
   "docs/dashboard.md",
   "docs/development.md",
   "docs/iphone-app.md",
