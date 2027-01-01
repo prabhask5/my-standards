@@ -1,6 +1,6 @@
 {
  "from": "prabhask5/standards",
- "commit": "58580c1fe2e45d6a7b97eec36f3fa59a7c1b5f8a",
+ "commit": "ecf16d1c9df73e8b58d2d6940dc878a508168ab8",
  "version": "2027.01.01",
  "files": [
   ".github/workflows/canary.yml",
@@ -18,6 +18,9 @@
   "agents/RULES.md",
   "agents/bin/standards",
   "agents/hooks/tests-stay-in-ci.py",
+  "agents/review/code.md",
+  "agents/review/design.md",
+  "agents/review/use.md",
   "agents/skills/iphone-app/SKILL.md",
   "agents/skills/repo-standards/SKILL.md",
   "agents/skills/repo-standards/templates/architecture.md",
